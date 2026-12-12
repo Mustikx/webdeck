@@ -12,4 +12,4 @@ Manrope Latin variable (200–800), copyright 2019 The Manrope Project Authors, 
 
 ## Development tools
 
-The launcher uses browser APIs without runtime packages. Playwright and playwright-core (Apache-2.0) run the browser suite. The manual GitHub Actions workflow uses actions/checkout and actions/setup-node (MIT). These tools and browser binaries are excluded from the downloads.
+The website uses browser APIs without runtime packages. Playwright and playwright-core (Apache-2.0) run the browser suite. The manual workflows use actions/checkout, actions/setup-node, actions/upload-pages-artifact and actions/deploy-pages (MIT). These tools and browser binaries are excluded from the downloads.

@@ -1,10 +1,10 @@
 {
   "name": "WebDeck",
   "short_name": "WebDeck",
-  "description": "A Steam-inspired personal launcher for your favorite websites.",
+  "description": "A Steam-inspired web app for organising your favourite websites.",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#020b1b",
   "theme_color": "#020b1b",
   "icons": [

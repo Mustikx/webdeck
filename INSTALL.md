@@ -1,4 +1,6 @@
-# Installing WebDeck
+# Self-hosting WebDeck
+
+[Open WebDeck online](https://arthur-devv.github.io/webdeck/) to use the hosted version. The instructions below are for running your own copy.
 
 The ZIP and tar.gz are interchangeable. Use a modern browser with JavaScript and local storage enabled. The app runs as static files. Python 3 is only a convenient local server. Node.js is only for development.
 
@@ -14,6 +16,10 @@ Get the archive and SHA256SUMS from the same GitHub release. In that download di
 
 For tar.gz, substitute its filename. Checksums detect damaged downloads. The archives are unsigned.
 
+## Static hosting
+
+Extract either archive and serve its contents with index.html at the root of the desired directory. Keep the fonts and icons folders alongside it. Use HTTPS, allow JavaScript and serve the manifest as application/manifest+json. A subdirectory works without path changes. All sites on the same origin can read that origin’s local storage, so choose an origin you trust.
+
 ## Run
 
 1. Extract the whole archive. Open a terminal inside the extracted folder containing `index.html`.
@@ -28,4 +34,4 @@ Export a backup from Library tools first. Stop the server, verify and extract th
 
 If the starter deck appears unexpectedly, check the browser profile, protocol, host and port first. In a new profile, Import & merge adds or updates cards and retains unmatched starters. It does not restore exact deletions or reorder existing cards. If storage is blocked or full, allow site data or use smaller images. Keep any existing backup before clearing data.
 
-To uninstall, stop the server and remove the extracted folder. Browser site data remains until you clear it separately.
+To remove a local copy, stop the server and remove the extracted folder. Browser site data remains until you clear it separately.

@@ -4,11 +4,15 @@ Feedback and synthetic test cases are welcome. Submit only work you can share un
 
 ## Local development
 
-Follow [Installation](INSTALL.md#run) in a checkout. Edit the files and refresh. The DOM and dialogs live in index.html, presentation in style.css and starter data, local storage, rendering and event handlers in script.js. Keep the v3 storage key compatible. Use a fresh browser profile for starter data changes.
+Follow [Local hosting](INSTALL.md#run) in a checkout. Edit the files and refresh. The DOM and dialogs live in index.html, presentation in style.css and starter data, local storage, rendering and event handlers in script.js. Keep the v3 storage key compatible. Use a fresh browser profile for starter data changes.
 
 For automated tests use Node.js 20+ and npm. Run `npm ci`, `npx playwright install chromium firefox` and `npm test`. Tests start a temporary loopback server under a subdirectory and use disposable profiles. Set `SCREENSHOTS=1` to refresh the two README images from Chromium. Run `python3 scripts/package.py` with Python 3.10+ to build both archives and SHA256SUMS in dist. Set WEBDECK_ROOT to the extracted directory when running npm test to exercise a package.
 
 For platform checks, the manually triggered Packaged browser checks workflow runs the extracted ZIP on Windows and macOS. For WebKit locally, install it with `npx playwright install webkit` and set `ENGINE=webkit` when running npm test. The separate Safari smoke test requires macOS with Safari automation enabled.
+
+## Website deployment
+
+The WebDeck website workflow is manual. Leave **publish** unchecked to test and stage a Pages artifact without deploying. To deploy an approved version, configure Pages with GitHub Actions as the source, then run that workflow on the public main branch with **publish** checked. It tests the same static files included in the self-hosting archives. Node and Python are build and test tools only.
 
 ## Good first issues
 

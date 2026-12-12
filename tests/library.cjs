@@ -17,8 +17,8 @@ const types = {
 };
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
-  const name = pathname.replace(/^\/deck\//, "") || "index.html";
-  if (!pathname.startsWith("/deck/") || !/^[\w.-]+(\/[\w.-]+)?$/.test(name) || name.includes("..")) {
+  const name = pathname.replace(/^\/webdeck\//, "") || "index.html";
+  if (!pathname.startsWith("/webdeck/") || !/^[\w.-]+(\/[\w.-]+)?$/.test(name) || name.includes("..")) {
     res.writeHead(404).end();
     return;
   }
@@ -70,6 +70,8 @@ async function check(engine, base) {
     const manifest = await p.request.get(await p.locator("link[rel=manifest]").evaluate((el) => el.href));
     const data = await manifest.json();
     assert.equal(new URL(data.start_url, base).href, base);
+    assert.equal(new URL(data.scope, base).href, base);
+    assert.equal(data.display, "browser");
     for (const icon of data.icons) assert.ok((await p.request.get(base + icon.src)).ok());
     await p.evaluate(() => document.fonts.ready);
     await p.waitForTimeout(550);
@@ -219,7 +221,7 @@ server.listen(0, "127.0.0.1", async () => {
       throw new Error("Unknown browser");
     for (const engine of process.env.ENGINE ? [chromium, firefox, webkit] : [chromium, firefox]) {
       if (!process.env.ENGINE || process.env.ENGINE === engine.name())
-        await check(engine, "http://127.0.0.1:" + server.address().port + "/deck/");
+        await check(engine, "http://127.0.0.1:" + server.address().port + "/webdeck/");
     }
   } catch (error) {
     console.error(error);

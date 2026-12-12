@@ -1,0 +1,11 @@
+{
+  "name": "webdeck",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --check script.js && node tests/library.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

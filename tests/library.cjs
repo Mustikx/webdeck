@@ -1,0 +1,230 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const { chromium, firefox, webkit } = require("playwright");
+
+const root = path.resolve(process.env.WEBDECK_ROOT || ".");
+const key = "webdeck-library-v3";
+const types = {
+  html: "text/html",
+  js: "text/javascript",
+  css: "text/css",
+  png: "image/png",
+  svg: "image/svg+xml",
+  woff2: "font/woff2",
+  webmanifest: "application/manifest+json",
+};
+const server = http.createServer((req, res) => {
+  const pathname = new URL(req.url, "http://localhost").pathname;
+  const name = pathname.replace(/^\/deck\//, "") || "index.html";
+  if (!pathname.startsWith("/deck/") || !/^[\w.-]+(\/[\w.-]+)?$/.test(name) || name.includes("..")) {
+    res.writeHead(404).end();
+    return;
+  }
+  fs.readFile(path.join(root, name), (err, body) => {
+    if (err) return res.writeHead(404).end();
+    res.setHeader("Content-Type", types[name.split(".").pop()] || "application/octet-stream");
+    res.end(body);
+  });
+});
+
+async function check(engine, base) {
+  const browser = await engine.launch(engine === chromium ? { channel: "chromium" } : {});
+  try {
+    console.log(engine.name(), browser.version());
+    const p = await browser.newPage({ viewport: { width: 1440, height: 940 }, reducedMotion: "reduce" });
+    p.setDefaultTimeout(12000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("response", (r) => {
+      if (!r.ok()) errors.push(r.url());
+    });
+    await p.context().route("**/*", (route) => {
+      const url = route.request().url();
+      if (url.startsWith(base)) return route.continue();
+      if (url === "https://example.com/") return route.fulfill({ body: "Example" });
+      errors.push(url);
+      return route.abort();
+    });
+    const grid = p.locator("#websiteGrid article");
+    const first = grid.first();
+    const read = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+    const click = (selector) => p.locator(selector).click();
+    const menu = async (action) => {
+      await first.hover();
+      await first.locator(".card-menu-button").click();
+      await click('[data-action="' + action + '"]');
+    };
+    await p.goto(base);
+    assert.equal(await grid.count(), 17);
+    await p.evaluate(async () => {
+      for (const image of document.images) {
+        image.loading = "eager";
+        await image.decode();
+      }
+      await document.fonts.load("700 16px Manrope");
+    });
+    assert.equal(await p.locator("#favoritesGrid .card-drag").count(), 0);
+    assert.equal(await p.locator("#favoritesGrid article").count(), 4);
+    const manifest = await p.request.get(await p.locator("link[rel=manifest]").evaluate((el) => el.href));
+    const data = await manifest.json();
+    assert.equal(new URL(data.start_url, base).href, base);
+    for (const icon of data.icons) assert.ok((await p.request.get(base + icon.src)).ok());
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(550);
+    if (process.env.SCREENSHOTS && engine === chromium) {
+      await p.screenshot({ path: "docs/images/library.png" });
+      await click("#libraryToolsButton");
+      await p.locator("#toolsDialog").screenshot({ path: "docs/images/backup.png" });
+      await p.keyboard.press("Escape");
+    }
+    await click("[data-category=Tracking]");
+    assert.equal(await grid.count(), 3);
+    await p.keyboard.press("/");
+    await p.keyboard.type("anime");
+    assert.equal(await first.locator("h3").textContent(), "AniList");
+    await p.fill("#searchInput", "no such card");
+    await click("#clearFilters");
+    await p.selectOption("#sortSelect", "name");
+    assert.equal(await first.locator("h3").textContent(), "AniList");
+    await p.selectOption("#sortSelect", "category");
+    assert.equal(await first.locator(".card-category").textContent(), "Creative");
+    await p.selectOption("#sortSelect", "favorites");
+    assert.ok(await first.locator(".card-star.active").count());
+    await click("#densityToggle");
+    await p.reload();
+    assert.equal(await p.inputValue("#sortSelect"), "favorites");
+    assert.equal(await p.getAttribute("#densityToggle", "aria-pressed"), "true");
+    await p.selectOption("#sortSelect", "library");
+    await first.locator(".card-drag").press("ArrowRight");
+    assert.equal((await read())[0].id, "letterboxd");
+    await first.hover();
+    const target = await grid.nth(1).boundingBox();
+    await first
+      .locator(".card-drag")
+      .dragTo(grid.nth(1), { targetPosition: { x: target.width * 0.75, y: target.height * 0.55 } });
+    assert.equal((await read())[0].id, "chatgpt");
+    console.log("starter library, manifest, search, sorting, density and reordering passed");
+    await click("#addSiteButton");
+    await p.fill("#siteName", "Example");
+    await p.fill("#siteUrl", "https://example.com");
+    await p.fill("#siteCategory", "Testing");
+    for (const id of ["siteImageFile", "siteArtworkFile"])
+      await p.setInputFiles("#" + id, path.join(root, "webdeck-transparent-32.png"));
+    await click(".save-site-button");
+    await click("[data-category=Testing]");
+    await first.hover();
+    await first.locator(".card-star").click();
+    assert.equal((await read()).at(-1).favorite, true);
+    await menu("edit");
+    await p.fill("#siteName", "Example edited");
+    await click(".save-site-button");
+    await click("[data-category=Testing]");
+    assert.equal(await first.locator("h3").textContent(), "Example edited");
+    assert.match((await read()).at(-1).artwork, /^data:image\/png/);
+    for (const launch of [
+      () => first.locator("a").click(),
+      () => p.keyboard.press("1"),
+      () => menu("open"),
+    ]) {
+      const popup = p.context().waitForEvent("page", { timeout: 6000 });
+      await launch();
+      const tab = await popup;
+      await tab.waitForURL("https://example.com/");
+      assert.equal(await tab.evaluate(() => window.opener), null);
+      await tab.close();
+    }
+    assert.ok((await read()).at(-1).openedAt);
+    p.once("dialog", (d) => d.accept("Moved"));
+    await menu("move");
+    await click("[data-category=Moved]");
+    await click("#libraryToolsButton");
+    const download = p.waitForEvent("download");
+    await click("#exportLibraryButton");
+    const backup = JSON.parse(fs.readFileSync(await (await download).path()));
+    assert.equal(backup.websites.length, 18);
+    await click("#toolsClose");
+    p.once("dialog", (d) => d.accept());
+    await menu("delete");
+    assert.equal(await grid.count(), 17);
+    await click("#libraryToolsButton");
+    const upload = (obj) =>
+      p.setInputFiles("#importLibraryInput", {
+        name: "backup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(obj)),
+      });
+    await upload([{ name: "Bad", url: "javascript:void(0)" }]);
+    await p.locator("#toolsDialog #toast").filter({ hasText: "http" }).waitFor();
+    assert.equal((await read()).length, 17);
+    backup.preferences.compactView = false;
+    await upload(backup);
+    await p.waitForSelector("#toolsDialog", { state: "hidden" });
+    assert.equal(await grid.count(), 18);
+    assert.equal(await p.getAttribute("#densityToggle", "aria-pressed"), "false");
+    await click("#libraryToolsButton");
+    await upload([{ name: "URL match", url: "https://example.com/" }]);
+    await p.waitForSelector("#toolsDialog", { state: "hidden" });
+    assert.equal((await read()).length, 18);
+    assert.equal((await read()).at(-1).name, "URL match");
+    console.log("add, upload, favourite, edit, launch, move, delete, export and import passed");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await click("#menuButton");
+    await click("[data-category=Tracking]");
+    assert.equal(await grid.count(), 3);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.evaluate((k) => localStorage.setItem(k, "[]"), key);
+    await first.locator(".card-star").click();
+    assert.deepEqual(await read(), []);
+    assert.ok(await p.isVisible("#storageWarning"));
+    await p.reload();
+    assert.equal(await grid.count(), 0);
+    const legacy = [
+      { id: "claude", name: "My card", url: "https://example.com/", category: "Custom", favorite: true },
+    ];
+    await p.evaluate(([k, data]) => localStorage.setItem(k, JSON.stringify(data)), [key, legacy]);
+    await p.reload();
+    assert.equal(await first.locator("h3").textContent(), "My card");
+    assert.deepEqual(await read(), legacy);
+    p.once("dialog", (d) => d.accept());
+    await menu("delete");
+    await p.reload();
+    assert.equal(await grid.count(), 0);
+    await p.evaluate((k) => localStorage.setItem(k, "broken"), key);
+    await p.reload();
+    assert.ok(await p.isVisible("#storageWarning"));
+    await first.locator(".card-star").click();
+    assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), "broken");
+    await p.evaluate((k) => localStorage.removeItem(k), key);
+    await p.reload();
+    await p.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw Error("full");
+      };
+    });
+    await first.locator(".card-star").click();
+    assert.equal(await p.locator("#favoritesGrid article").count(), 4);
+    assert.equal(await read(), null);
+    assert.deepEqual(errors, []);
+    console.log("mobile navigation, empty, corrupt and quota-limited storage passed");
+  } finally {
+    await browser.close();
+  }
+}
+
+server.listen(0, "127.0.0.1", async () => {
+  try {
+    if (process.env.ENGINE && !["chromium", "firefox", "webkit"].includes(process.env.ENGINE))
+      throw new Error("Unknown browser");
+    for (const engine of process.env.ENGINE ? [chromium, firefox, webkit] : [chromium, firefox]) {
+      if (!process.env.ENGINE || process.env.ENGINE === engine.name())
+        await check(engine, "http://127.0.0.1:" + server.address().port + "/deck/");
+    }
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  } finally {
+    server.close();
+  }
+});

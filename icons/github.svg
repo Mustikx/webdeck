@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 64 64">
+  <linearGradient id="ink" x2="0.25" y2="1">
+    <stop stop-color="#fff"/><stop offset="0.85" stop-color="#cda2ff"/>
+  </linearGradient>
+  <path fill="#cda2ff" fill-opacity=".08" stroke="url(#ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M23 28L13 37L23 46 M41 28L51 37L41 46 M35 26L29 48 M6 18H58 M14 11H50Q58 11 58 19V47Q58 55 50 55H14Q6 55 6 47V19Q6 11 14 11Z"/>
+</svg>

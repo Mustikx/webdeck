@@ -973,10 +973,17 @@ function showToast(message) {
   toast.classList.add("visible");
   toastTimer = setTimeout(() => toast.classList.remove("visible"), 2400);
 }
-function closeSidebar() {
+const mobileSidebarQuery = matchMedia("(max-width: 800px)");
+function syncSidebarInert() {
+  sidebar.inert = mobileSidebarQuery.matches && !sidebar.classList.contains("open");
+}
+function closeSidebar(returnFocus = false) {
+  const wasOpen = sidebar.classList.contains("open");
   sidebar.classList.remove("open");
   scrim.classList.remove("visible");
   menuButton.setAttribute("aria-expanded", "false");
+  syncSidebarInert();
+  if (returnFocus && wasOpen && mobileSidebarQuery.matches) menuButton.focus();
 }
 
 function openEditor(site = null) {
@@ -1395,8 +1402,18 @@ menuButton.addEventListener("click", () => {
   sidebar.classList.toggle("open", opening);
   scrim.classList.toggle("visible", opening);
   menuButton.setAttribute("aria-expanded", String(opening));
+  syncSidebarInert();
+  if (opening) {
+    (sidebar.querySelector(".category-button.active") || sidebar.querySelector(".category-button"))?.focus();
+  } else if (mobileSidebarQuery.matches) {
+    menuButton.focus();
+  }
 });
-scrim.addEventListener("click", closeSidebar);
+scrim.addEventListener("click", () => closeSidebar(true));
+mobileSidebarQuery.addEventListener("change", () => {
+  if (!mobileSidebarQuery.matches) closeSidebar();
+  else syncSidebarInert();
+});
 searchInput.addEventListener("input", renderAll);
 clearSearch.addEventListener("click", (event) => {
   event.stopPropagation();
@@ -1441,7 +1458,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape") {
     closeCardMenu();
-    closeSidebar();
+    closeSidebar(true);
     if (dialog.open) closeEditor();
     if (toolsDialog.open) closeLibraryTools();
     searchInput.blur();
@@ -1457,6 +1474,7 @@ function updateGreeting() {
 updateGreeting();
 applyViewPreferences();
 renderAll();
+syncSidebarInert();
 if (!storageLocked && storedSnapshot === null) {
   $("#librarySubtitle").textContent =
     "Star a favourite or add a website. Use Library tools to back up this browser’s collection.";

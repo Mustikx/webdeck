@@ -229,6 +229,16 @@ async function check(engine, base) {
     assert.equal((await read()).at(-1).name, "URL match");
     console.log("add, upload, favourite, edit, launch, move, delete, export and import passed");
     await p.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), true);
+    await click("#menuButton");
+    assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), false);
+    assert.equal(
+      await p.evaluate(() => document.getElementById("sidebar").contains(document.activeElement)),
+      true,
+    );
+    await p.keyboard.press("Escape");
+    assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), true);
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "menuButton");
     await click("#menuButton");
     await click("[data-category=Tracking]");
     assert.equal(await grid.count(), 3);

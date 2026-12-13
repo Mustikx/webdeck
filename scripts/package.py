@@ -12,7 +12,7 @@ dist = root / "dist"
 dist.mkdir(exist_ok=True)
 name = "webdeck-" + json.loads((root / "package.json").read_text())["version"]
 files = [
-    "index.html", "script.js", "style.css", "site.webmanifest",
+    "index.html", "script.js", "style.css", "site.webmanifest", "sw.js",
     "webdeck-logo-transparent.png", "webdeck-transparent-16.png",
     "webdeck-transparent-32.png", "webdeck-transparent-touch.png",
     "webdeck-transparent.ico", "fonts/LICENSE", "fonts/manrope-latin-wght-normal.woff2",

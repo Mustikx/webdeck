@@ -26,7 +26,7 @@ Extract either archive and serve its contents with index.html at the root of the
 2. Run `python3 -m http.server 8000 --bind 127.0.0.1` on Linux or macOS, or `py -3 -m http.server 8000 --bind 127.0.0.1` on Windows.
 3. Visit [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Leave the terminal open while using the app. Stop with Ctrl+C and repeat the command next time.
 
-Keep this address dedicated to WebDeck. If the port is busy, use another free port consistently. Opening the HTML file directly can give inconsistent storage. For hosting, serve only the extracted files on a trusted, dedicated HTTPS origin. The manifest supports subdirectories. There is no offline cache or background updater.
+Keep this address dedicated to WebDeck. If the port is busy, use another free port consistently. Opening the HTML file directly can give inconsistent storage. For hosting, serve only the extracted files on a trusted, dedicated HTTPS origin. The manifest supports subdirectories. Over HTTPS or on localhost a service worker keeps the app and its logos available offline. It fetches app files from the server first, so updates appear on the next load. There is no background updater.
 
 ## Update and recover
 

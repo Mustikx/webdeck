@@ -246,6 +246,8 @@ const defaultWebsites = [
 
 const STORAGE_KEY = "webdeck-library-v3";
 const PREFERENCES_KEY = "webdeck-view-preferences-v1";
+const LOGO_CACHE_KEY = "webdeck-logo-cache-v1";
+const IMAGE_CACHE = "webdeck-images-v1";
 const categoryConfig = {
   All: { icon: "◈" },
   Favourites: { icon: "★" },
@@ -283,6 +285,7 @@ const savedPreferences = loadPreferences();
 let activeCategory = "All";
 let sortMode = sortModes.includes(savedPreferences.sortMode) ? savedPreferences.sortMode : "library";
 let compactView = !!savedPreferences.compactView;
+let websiteLogos = savedPreferences.websiteLogos !== false;
 let visibleSites = [];
 let editingSite = null;
 let currentMenuSiteId = null;
@@ -302,7 +305,12 @@ function cleanImage(value) {
   return validateUrl(value);
 }
 
+function cleanLogo(value) {
+  return value === "none" ? "none" : cleanImage(value);
+}
+
 function cleanSite(site) {
+  const logo = cleanLogo(site?.logo);
   const name = String(site?.name || "").trim(),
     category = String(site?.category ?? "Other").trim();
   if (!name || !category) throw new Error("Each website needs a name and category.");
@@ -321,6 +329,8 @@ function cleanSite(site) {
     color: safeColor(site.color),
     secondary: safeColor(site.secondary || site.color),
     tertiary: safeColor(site.tertiary || site.secondary || site.color),
+    ...(logo ? { logo } : {}),
+    ...(logo && logo !== "none" && ["tile", "plate", "free"].includes(site.logoKind) ? { logoKind: site.logoKind } : {}),
   };
 }
 
@@ -379,7 +389,7 @@ function loadPreferences() {
 }
 function savePreferences() {
   try {
-    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ sortMode, compactView }));
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ sortMode, compactView, websiteLogos }));
   } catch {
     warnStorage("View preferences could not be saved.");
   }
@@ -396,6 +406,8 @@ function openLibraryTools() {
   $("#exportLibraryButton").disabled = storageLocked;
   $("#backupCount").textContent =
     `${websites.length} ${websites.length === 1 ? "website" : "websites"} ready`;
+  $("#websiteLogosToggle").checked = websiteLogos;
+  $("#refreshLogosButton").disabled = !websiteLogos;
   toolsDialog.showModal();
 }
 function closeLibraryTools() {
@@ -408,7 +420,7 @@ function exportLibrary() {
     version: 1,
     exportedAt: new Date().toISOString(),
     websites,
-    preferences: { sortMode, compactView },
+    preferences: { sortMode, compactView, websiteLogos },
   };
   const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
   const link = document.createElement("a");
@@ -444,6 +456,7 @@ async function importLibrary(file) {
     if (backup.preferences) {
       if (sortModes.includes(backup.preferences.sortMode)) sortMode = backup.preferences.sortMode;
       compactView = !!backup.preferences.compactView;
+      if (typeof backup.preferences.websiteLogos === "boolean") websiteLogos = backup.preferences.websiteLogos;
       savePreferences();
       applyViewPreferences();
     }
@@ -481,7 +494,269 @@ function siteDomain(url) {
   }
 }
 
+// ================================================================
+// WEBSITE LOGOS
+// Logos are never bundled. They load from each website (or the CDN it
+// declares for its own icons) without a referrer, and the browser keeps
+// them in an offline cache. Starter hints are tried first because some
+// sites only declare their high-resolution icons in HTML, which a static
+// page cannot read across origins. A hint that stops working falls back to
+// the standard icon paths and then to the bundled illustration.
+// Kinds: "tile" is an opaque square icon shown with rounded corners,
+// "free" is a self-contained shape shown as is, and "plate" sits on a
+// light backing so dark glyphs stay visible on the coloured cards.
+// ================================================================
+const starterLogos = {
+  "https://chatgpt.com": [["https://cdn.oaistatic.com/assets/apple-touch-icon-mz9nytnj.webp", "tile"]],
+  "https://letterboxd.com": [["https://letterboxd.com/apple-touch-icon.png", "tile"]],
+  "https://anilist.co": [["https://anilist.co/img/icons/apple-touch-icon.png", "tile"]],
+  "https://www.backloggd.com": [["https://www.backloggd.com/apple-touch-icon.png", "tile"]],
+  "https://www.youtube.com": [["https://m.youtube.com/static/apple-touch-icon-180x180-precomposed.png", "free"]],
+  "https://open.spotify.com": [["https://wwwmarketing.scdn.co/img/apple-touch-icon-180x180.png", "tile"]],
+  "https://www.notion.so": [["https://www.notion.so/front-static/logo-ios.png", "tile"]],
+  "https://github.com": [["https://github.githubassets.com/apple-touch-icon-180x180.png", "tile"]],
+  "https://www.linkedin.com": [["https://static.licdn.com/sc/h/eahiplrwoq61f4uan012ia17i", "free"]],
+  "https://claude.ai": [["https://claude.ai/apple-touch-icon.png", "tile"]],
+  "https://vscode.dev": [
+    ["https://code.visualstudio.com/apple-touch-icon.png", "free"],
+    ["https://vscode.dev/static/stable/code-192.png", "free"],
+  ],
+  "https://mail.google.com": [["https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_96dp.png", "free"]],
+  "https://calendar.google.com": [
+    ["https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_96dp.png", "free"],
+  ],
+  "https://drive.google.com": [["https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_96dp.png", "free"]],
+  "https://www.canva.com": [["https://static.canva.com/static/images/apple-touch-180x180-1.png", "tile"]],
+  "https://www.reddit.com": [["https://www.redditstatic.com/shreddit/assets/favicon/192x192.png", "free"]],
+  "https://www.figma.com": [["https://static.figma.com/app/icon/2/icon-256.png", "tile"]],
+};
+const LOGO_SHARP = 96; // pixels; stop looking once a candidate is at least this large
+const LOGO_SMALL = 64; // smaller raster icons are drawn smaller to avoid blur
+const LOGO_REFRESH = 30 * 864e5;
+const LOGO_RETRY = 3 * 864e5;
+const LOGO_TIMEOUT = 8000;
+let logoCache = loadLogoCache();
+const logoJobs = new Map();
+const logoQueue = [];
+let logoWorkers = 0;
+
+function loadLogoCache() {
+  try {
+    const cache = JSON.parse(localStorage.getItem(LOGO_CACHE_KEY));
+    return cache && typeof cache === "object" && !Array.isArray(cache) ? cache : {};
+  } catch {
+    return {};
+  }
+}
+function saveLogoCache() {
+  try {
+    localStorage.setItem(LOGO_CACHE_KEY, JSON.stringify(logoCache));
+  } catch {
+    // The cache is an optimisation. Logos are looked up again next time.
+  }
+}
+function siteOrigin(url) {
+  try {
+    const origin = new URL(url).origin;
+    return /^https?:/.test(origin) ? origin : "";
+  } catch {
+    return "";
+  }
+}
+function isBundledIcon(value) {
+  return /^icons\//.test(value || "");
+}
+function genericIcon(site) {
+  if (isBundledIcon(site.image)) return site.image;
+  return defaultWebsites.find((item) => item.id === site.id)?.image || "";
+}
+// auto: website logo · custom: chosen by the user · generic: illustration only
+// legacy: a custom icon saved before logos existed, kept exactly as it was.
+function logoMode(site) {
+  if (site.logo === "none") return "generic";
+  if (site.logo) return "custom";
+  return site.image && !isBundledIcon(site.image) ? "legacy" : "auto";
+}
+function customLogoKind(src) {
+  return /apple-touch-icon/i.test(src) ? "tile" : "plate";
+}
+function cachedLogo(origin) {
+  const entry = logoCache[origin];
+  return entry?.src && typeof entry.src === "string" && /^https?:/.test(entry.src) ? entry : null;
+}
+// Ordered list of images to try. The card shows the first one that loads.
+function logoChain(site) {
+  const chain = [],
+    mode = logoMode(site);
+  if (mode === "custom") chain.push({ src: site.logo, kind: site.logoKind || customLogoKind(site.logo) });
+  if (mode === "legacy") chain.push({ src: site.image, kind: "legacy" });
+  if (mode === "auto" && websiteLogos) {
+    const found = cachedLogo(siteOrigin(site.url));
+    if (found) chain.push({ src: found.src, kind: found.kind, small: found.small, auto: true });
+  }
+  const generic = genericIcon(site);
+  if (generic && !chain.some((item) => item.src === generic)) chain.push({ src: generic, kind: "generic" });
+  return chain;
+}
+function logoClass(item) {
+  return `site-logo logo-${item.kind}${item.small ? " logo-small" : ""}`;
+}
+function renderLogo(site) {
+  const [first, ...rest] = logoChain(site);
+  if (!first) return "";
+  return `<img class="${logoClass(first)}" src="${escapeHtml(first.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallbacks="${escapeHtml(JSON.stringify(rest))}"${first.auto ? " data-auto" : ""}>`;
+}
+// Move to the next image when one fails, then to the initial.
+function watchLogo(image) {
+  image.addEventListener("error", () => {
+    if (image.hasAttribute("data-auto")) {
+      const site = findSite(image.closest(".website-card")?.dataset.siteId);
+      if (site && navigator.onLine !== false) queueLogo(siteOrigin(site.url), true);
+    }
+    let rest = [];
+    try {
+      rest = JSON.parse(image.dataset.fallbacks || "[]");
+    } catch {}
+    const next = rest.shift();
+    if (!next) {
+      image.closest(".card-art, .logo-preview")?.classList.add("logo-missing");
+      return;
+    }
+    image.className = logoClass(next);
+    image.toggleAttribute("data-auto", !!next.auto);
+    image.dataset.fallbacks = JSON.stringify(rest);
+    image.src = next.src;
+  });
+}
+function probeLogo(src) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    const finish = (result) => {
+      clearTimeout(timer);
+      image.onload = image.onerror = null;
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      image.src = "";
+      finish(null);
+    }, LOGO_TIMEOUT);
+    image.referrerPolicy = "no-referrer";
+    image.onload = () => {
+      const vector = /\.svg(\?|$)|^data:image\/svg/i.test(src);
+      const size = vector ? 512 : Math.max(image.naturalWidth, image.naturalHeight);
+      finish(size || vector ? { size: size || 512, width: image.naturalWidth, height: image.naturalHeight } : null);
+    };
+    image.onerror = () => finish(null);
+    image.src = src;
+  });
+}
+function logoCandidates(origin, includeGoogle = false) {
+  const candidates = (starterLogos[origin] || []).map(([src, kind]) => ({ src, kind }));
+  candidates.push(
+    { src: origin + "/apple-touch-icon.png", kind: "tile" },
+    { src: origin + "/apple-touch-icon-precomposed.png", kind: "tile" },
+    { src: origin + "/favicon.svg", kind: "plate" },
+    { src: origin + "/favicon.ico", kind: "plate" },
+  );
+  if (includeGoogle) candidates.push({ src: fallbackIcon(origin), kind: "plate", label: "Google" });
+  return candidates;
+}
+function forgetImages(urls) {
+  if (!urls.length || !window.caches || !isSecureContext) return;
+  caches
+    .open(IMAGE_CACHE)
+    .then((cache) => Promise.all(urls.map((url) => cache.delete(url))))
+    .catch(() => {});
+}
+// Try candidates in order and stop at the first sharp one. Otherwise keep
+// the largest small icon, which is still better than no logo.
+async function discoverLogo(origin) {
+  let best = null;
+  const failed = [];
+  for (const candidate of logoCandidates(origin)) {
+    const result = await probeLogo(candidate.src);
+    if (!result) {
+      failed.push(candidate.src);
+      continue;
+    }
+    if (!best || result.size > best.size) best = { ...candidate, size: result.size };
+    if (result.size >= LOGO_SHARP) break;
+  }
+  forgetImages(failed);
+  if (!best) return null;
+  const small = best.size < LOGO_SMALL;
+  return { src: best.src, kind: small ? "plate" : best.kind, size: best.size, ...(small ? { small } : {}) };
+}
+function needsLogo(origin) {
+  const entry = logoCache[origin];
+  if (!entry) return true;
+  return Date.now() - (Number(entry.checkedAt) || 0) > (entry.src ? LOGO_REFRESH : LOGO_RETRY);
+}
+function queueLogo(origin, force = false) {
+  if (!origin || !websiteLogos || logoJobs.has(origin)) return;
+  if (!force && !needsLogo(origin)) return;
+  if (navigator.onLine === false) return;
+  logoJobs.set(origin, "queued");
+  logoQueue.push(origin);
+  pumpLogoQueue();
+}
+function pumpLogoQueue() {
+  while (logoWorkers < 3 && logoQueue.length) {
+    const origin = logoQueue.shift();
+    logoWorkers++;
+    discoverLogo(origin)
+      .then((found) => {
+        const previous = cachedLogo(origin);
+        // Keep a known logo when the website is unreachable, and try again later.
+        logoCache[origin] = found
+          ? { ...found, checkedAt: Date.now() }
+          : previous
+            ? { ...previous, checkedAt: Date.now() }
+            : { checkedAt: Date.now() };
+        saveLogoCache();
+        if (found && found.src !== previous?.src) refreshLogos(origin);
+      })
+      .catch(() => {})
+      .finally(() => {
+        logoJobs.set(origin, "done");
+        logoWorkers--;
+        if (dialog.open) updateLogoPreview();
+        pumpLogoQueue();
+      });
+  }
+}
+function queueLogos() {
+  if (!websiteLogos) return;
+  for (const site of websites) if (logoMode(site) === "auto") queueLogo(siteOrigin(site.url));
+}
+// Swap the image in place so cards do not replay their entrance animation.
+function refreshLogos(origin) {
+  document.querySelectorAll(".website-card").forEach((card) => {
+    const site = findSite(card.dataset.siteId);
+    if (!site || logoMode(site) !== "auto" || siteOrigin(site.url) !== origin) return;
+    const art = card.querySelector(".card-art");
+    art.querySelector(".site-logo")?.remove();
+    art.classList.remove("logo-missing");
+    art.querySelector(".logo-fallback").insertAdjacentHTML("beforebegin", renderLogo(site));
+    const image = art.querySelector(".site-logo");
+    if (!image) return art.classList.add("logo-missing");
+    image.classList.add("logo-enter");
+    watchLogo(image);
+  });
+}
+async function clearLogoCache() {
+  logoCache = {};
+  logoJobs.clear();
+  try {
+    localStorage.removeItem(LOGO_CACHE_KEY);
+  } catch {}
+  try {
+    if (window.caches && isSecureContext) await caches.delete(IMAGE_CACHE);
+  } catch {}
+}
+
 function renderCard(site, index = 0, showShortcut = false) {
+  const logo = renderLogo(site);
   const artwork = site.artwork
     ? `<img class="card-artwork" src="${escapeHtml(site.artwork)}" alt="" loading="lazy">`
     : "";
@@ -494,20 +769,14 @@ function renderCard(site, index = 0, showShortcut = false) {
   return `<article class="website-card ${canMove ? "is-movable" : ""}" data-site-id="${escapeHtml(site.id)}" style="--card-accent:${safeColor(site.color)};--card-secondary:${safeColor(site.secondary || site.color)};--card-tertiary:${safeColor(site.tertiary || site.secondary || site.color)};--custom-bg:${safeColor(site.color)};animation-delay:${Math.min(index * 35, 210)}ms">
     <span class="card-accent-bar" aria-hidden="true"></span>
     <div class="card-controls">${moveButton}<button class="card-star ${site.favorite ? "active" : ""}" type="button" aria-label="${site.favorite ? "Remove" : "Add"} ${escapeHtml(site.name)} ${site.favorite ? "from" : "to"} favourites">${site.favorite ? "★" : "☆"}</button><button class="card-menu-button" type="button" aria-label="More options for ${escapeHtml(site.name)}">•••</button></div>
-    <div class="card-art ${site.image ? "" : "logo-missing"}">${artwork}<div class="artwork-shade"></div>${shortcut}${site.image ? `<img class="site-logo" src="${escapeHtml(site.image)}" alt="" loading="lazy">` : ""}<span class="logo-fallback" aria-hidden="true">${escapeHtml(site.name.charAt(0))}</span></div>
+    <div class="card-art ${logo ? "" : "logo-missing"}">${artwork}<div class="artwork-shade"></div>${shortcut}${logo}<span class="logo-fallback" aria-hidden="true">${escapeHtml(site.name.charAt(0))}</span></div>
     <div class="card-content"><div class="card-meta"><h3>${escapeHtml(site.name)}</h3><span class="card-open-label" aria-hidden="true">OPEN ↗</span></div><div class="card-secondary"><p class="card-category">${escapeHtml(site.category)}</p><span class="card-domain">${escapeHtml(siteDomain(site.url))}</span></div><p class="card-description">${escapeHtml(site.description || `Open ${site.name} from WebDeck.`)}</p></div>
     <a class="card-open-link" href="${escapeHtml(site.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(site.name)} in a new tab" title="Open ${escapeHtml(site.name)}"></a>
   </article>`;
 }
 
 function hydrateCards(container) {
-  container
-    .querySelectorAll(".site-logo")
-    .forEach((image) =>
-      image.addEventListener("error", () => image.closest(".card-art").classList.add("logo-missing"), {
-        once: true,
-      }),
-    );
+  container.querySelectorAll(".site-logo").forEach(watchLogo);
   container
     .querySelectorAll(".card-open-link")
     .forEach((link) =>
@@ -608,6 +877,7 @@ function renderAll() {
   const focusedView = activeCategory !== "All" || searchInput.value.trim();
   $("#favoritesSection").hidden = !!focusedView;
   $("#libraryCount").textContent = `${websites.length} ${websites.length === 1 ? "website" : "websites"}`;
+  queueLogos();
 }
 
 function findSite(id) {
@@ -717,11 +987,18 @@ function openEditor(site = null) {
   $("#siteUrl").value = site?.url || "";
   $("#siteCategory").value = site?.category || "Productivity";
   $("#siteColor").value = safeColor(site?.color);
-  $("#siteImage").value = site?.image?.startsWith("http") ? site.image : "";
+  const mode = site ? logoMode(site) : "auto";
+  const currentLogo = mode === "custom" ? site.logo : mode === "legacy" ? site.image : "";
+  setLogoMode(mode === "legacy" ? "custom" : mode);
+  $("#siteImage").value = currentLogo.startsWith("http") ? currentLogo : "";
+  pickedLogoKind = mode === "custom" ? site.logoKind || "" : "";
+  uploadedLogo = null;
+  $("#logoCandidates").replaceChildren();
   $("#siteArtwork").value = site?.artwork?.startsWith("http") ? site.artwork : "";
   $("#siteImageFile").value = "";
   $("#siteArtworkFile").value = "";
   $("#lookupIcon").checked = false;
+  updateLogoPreview();
   dialog.showModal();
   setTimeout(() => $("#siteName").focus(), 0);
 }
@@ -729,6 +1006,115 @@ function closeEditor() {
   dialog.close();
   form.reset();
   editingSite = null;
+  uploadedLogo = null;
+  $("#logoCandidates").replaceChildren();
+}
+
+// ---- Logo picker in the website editor ----
+let pickedLogoKind = "";
+let uploadedLogo = null;
+function setLogoMode(mode) {
+  form.querySelector(`input[name="logoMode"][value="${mode}"]`).checked = true;
+}
+function currentLogoMode() {
+  return form.querySelector('input[name="logoMode"]:checked')?.value || "auto";
+}
+// A card-shaped stand-in for the site being edited, used for the preview.
+function draftLogoSite() {
+  const base = editingSite || {},
+    mode = currentLogoMode(),
+    draft = { id: base.id || "", url: $("#siteUrl").value.trim(), image: genericIcon(base) };
+  if (mode === "generic") draft.logo = "none";
+  if (mode === "custom") {
+    const previous = logoMode(base) === "custom" ? base.logo : logoMode(base) === "legacy" ? base.image : "";
+    const typed = $("#siteImage").value.trim();
+    draft.logo = uploadedLogo?.src || typed || previous || "";
+    draft.logoKind = uploadedLogo ? uploadedLogo.kind : typed ? pickedLogoKind : base.logoKind;
+    if (!draft.logo) draft.logo = "none";
+  }
+  return draft;
+}
+function logoStatus() {
+  const mode = currentLogoMode(),
+    origin = siteOrigin($("#siteUrl").value.trim()),
+    host = siteDomain(origin);
+  if (mode === "generic") return "Using the built-in icon.";
+  if (mode === "custom") {
+    const draft = draftLogoSite();
+    return draft.logo === "none" ? "Upload an image or enter its URL." : "Using your chosen logo.";
+  }
+  if (!websiteLogos) return "Website logos are turned off in Library tools. Showing the built-in icon.";
+  if (!origin) return "Enter the website URL to find its logo.";
+  const found = cachedLogo(origin);
+  if (logoJobs.get(origin) === "queued") return `Looking for a logo on ${host}…`;
+  if (found?.small) return `Only a small icon was found on ${host}. Choose Custom for a sharper logo.`;
+  if (found) return `Using the logo from ${host}.`;
+  return logoCache[origin] ? `No logo found on ${host}. Showing the built-in icon.` : `Looking for a logo on ${host}…`;
+}
+function updateLogoPreview() {
+  const preview = $("#logoPreview"),
+    draft = draftLogoSite();
+  if (currentLogoMode() === "auto") queueLogo(siteOrigin(draft.url));
+  preview.querySelector(".site-logo")?.remove();
+  preview.querySelector(".logo-fallback").textContent = ($("#siteName").value.trim() || "?").charAt(0);
+  preview.style.setProperty("--card-accent", safeColor($("#siteColor").value));
+  const logo = renderLogo(draft);
+  preview.classList.toggle("logo-missing", !logo);
+  if (logo) {
+    preview.insertAdjacentHTML("afterbegin", logo);
+    watchLogo(preview.querySelector(".site-logo"));
+  }
+  $("#logoStatus").textContent = logoStatus();
+}
+// Uploaded logos with opaque corners are app-style tiles. Others get a light plate.
+function uploadedLogoKind(src) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0, 32, 32);
+        const corners = [
+          [0, 0],
+          [31, 0],
+          [0, 31],
+          [31, 31],
+        ].map(([x, y]) => context.getImageData(x, y, 1, 1).data[3]);
+        resolve(corners.every((alpha) => alpha > 250) ? "tile" : "plate");
+      } catch {
+        resolve("plate");
+      }
+    };
+    image.onerror = () => resolve("plate");
+    image.src = src;
+  });
+}
+async function findLogos() {
+  const origin = siteOrigin($("#siteUrl").value.trim()),
+    list = $("#logoCandidates");
+  if (!origin) return showToast("Enter the website URL first.");
+  list.innerHTML = `<p class="logo-status">Searching ${escapeHtml(siteDomain(origin))}…</p>`;
+  const candidates = logoCandidates(origin, $("#lookupIcon").checked);
+  const results = await Promise.all(candidates.map(async (item) => ({ ...item, result: await probeLogo(item.src) })));
+  if (siteOrigin($("#siteUrl").value.trim()) !== origin || !dialog.open) return;
+  forgetImages(results.filter((item) => !item.result && !item.label).map((item) => item.src));
+  const found = results.filter((item) => item.result).sort((a, b) => b.result.size - a.result.size);
+  if (!found.length) {
+    list.innerHTML = `<p class="logo-status">No logos found. Upload one or paste its URL.</p>`;
+    return;
+  }
+  list.innerHTML = found
+    .map((item) => {
+      const small = item.result.size < LOGO_SMALL,
+        kind = small ? "plate" : item.kind,
+        vector = /\.svg(\?|$)/i.test(item.src),
+        size = vector ? "SVG" : `${item.result.width}×${item.result.height}`,
+        name = item.label || decodeURIComponent(new URL(item.src).pathname.split("/").pop() || siteDomain(item.src));
+      return `<button class="logo-candidate" type="button" data-src="${escapeHtml(item.src)}" data-kind="${kind}" aria-pressed="${item.src === $("#siteImage").value.trim()}" title="${escapeHtml(item.src)}"><span class="logo-candidate-art"><img class="${logoClass({ kind, small })}" src="${escapeHtml(item.src)}" alt="" referrerpolicy="no-referrer"></span><span><strong>${escapeHtml(size)}</strong><small>${escapeHtml(name)}</small></span></button>`;
+    })
+    .join("");
 }
 function readImage(file) {
   return new Promise((resolve, reject) => {
@@ -767,16 +1153,31 @@ form.addEventListener("submit", async (event) => {
     if (!dialog.open) return;
     const existing = editingSite || {};
     const chosenColor = $("#siteColor").value;
+    const mode = uploadedIcon ? "custom" : currentLogoMode(),
+      existingMode = logoMode(existing),
+      typedLogo = $("#siteImage").value.trim();
+    let logo = "",
+      logoKind = "";
+    if (mode === "custom") {
+      const previous =
+        existingMode === "custom" ? existing.logo : existingMode === "legacy" ? existing.image : "";
+      logo = uploadedIcon || typedLogo || previous;
+      if (!logo) throw new Error("Upload a logo or enter its URL, or choose Website logo.");
+      logoKind = uploadedIcon
+        ? uploadedLogo?.kind || "plate"
+        : typedLogo
+          ? pickedLogoKind
+          : existing.logoKind || "";
+    }
+    if (mode === "generic") logo = "none";
     const updated = cleanSite({
       id: existing.id || `site-${Date.now()}`,
       name: $("#siteName").value.trim(),
       url,
       category: $("#siteCategory").value.trim(),
-      image:
-        uploadedIcon ||
-        $("#siteImage").value.trim() ||
-        (existing.image?.startsWith("http") ? "" : existing.image) ||
-        ($("#lookupIcon").checked ? fallbackIcon(url) : ""),
+      image: genericIcon(existing),
+      logo,
+      logoKind,
       artwork:
         uploadedArtwork ||
         $("#siteArtwork").value.trim() ||
@@ -926,6 +1327,60 @@ densityToggle.addEventListener("click", () => {
   applyViewPreferences();
 });
 $("#libraryToolsButton").addEventListener("click", openLibraryTools);
+$("#websiteLogosToggle").addEventListener("change", (event) => {
+  websiteLogos = event.target.checked;
+  $("#refreshLogosButton").disabled = !websiteLogos;
+  savePreferences();
+  renderAll();
+  showToast(websiteLogos ? "Website logos turned on" : "Showing built-in icons only");
+});
+$("#refreshLogosButton").addEventListener("click", async () => {
+  await clearLogoCache();
+  renderAll();
+  showToast("Looking for website logos again");
+});
+form.addEventListener("change", (event) => {
+  if (event.target.name === "logoMode" || ["siteUrl", "siteColor", "siteName"].includes(event.target.id))
+    updateLogoPreview();
+  if (event.target.id === "siteUrl") $("#logoCandidates").replaceChildren();
+  if (event.target.id === "siteImage") {
+    pickedLogoKind = "";
+    if (event.target.value.trim()) setLogoMode("custom");
+    updateLogoPreview();
+  }
+});
+$("#siteImage").addEventListener("input", (event) => {
+  if (event.target.value.trim()) setLogoMode("custom");
+});
+$("#siteImageFile").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  uploadedLogo = null;
+  if (file) {
+    setLogoMode("custom");
+    try {
+      const src = await readImage(file);
+      if (event.target.files[0] !== file) return;
+      uploadedLogo = { src, kind: await uploadedLogoKind(src) };
+    } catch (error) {
+      showToast(error.message || "Could not read that image.");
+    }
+  }
+  updateLogoPreview();
+});
+$("#findLogosButton").addEventListener("click", findLogos);
+$("#logoCandidates").addEventListener("click", (event) => {
+  const choice = event.target.closest(".logo-candidate");
+  if (!choice) return;
+  $("#siteImage").value = choice.dataset.src;
+  $("#siteImageFile").value = "";
+  uploadedLogo = null;
+  pickedLogoKind = choice.dataset.kind;
+  setLogoMode("custom");
+  $("#logoCandidates")
+    .querySelectorAll(".logo-candidate")
+    .forEach((button) => button.setAttribute("aria-pressed", String(button === choice)));
+  updateLogoPreview();
+});
 $("#toolsClose").addEventListener("click", closeLibraryTools);
 $("#exportLibraryButton").addEventListener("click", exportLibrary);
 $("#importLibraryInput").addEventListener("change", (event) => {
@@ -1006,3 +1461,7 @@ if (!storageLocked && storedSnapshot === null) {
   $("#librarySubtitle").textContent =
     "Star a favourite or add a website. Use Library tools to back up this browser’s collection.";
 }
+addEventListener("online", queueLogos);
+// Offline cache for the app and website logos. Needs HTTPS or localhost.
+if ("serviceWorker" in navigator && isSecureContext && /^https?:$/.test(location.protocol))
+  navigator.serviceWorker.register("sw.js").catch(() => {});

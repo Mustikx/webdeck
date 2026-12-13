@@ -33,7 +33,12 @@ async function check(engine, base) {
   const browser = await engine.launch(engine === chromium ? { channel: "chromium" } : {});
   try {
     console.log(engine.name(), browser.version());
-    const p = await browser.newPage({ viewport: { width: 1440, height: 940 }, reducedMotion: "reduce" });
+    // Service workers are covered in logos.cjs. Blocking them here keeps routing deterministic.
+    const p = await browser.newPage({
+      viewport: { width: 1440, height: 940 },
+      reducedMotion: "reduce",
+      serviceWorkers: "block",
+    });
     p.setDefaultTimeout(12000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
@@ -44,6 +49,9 @@ async function check(engine, base) {
       const url = route.request().url();
       if (url.startsWith(base)) return route.continue();
       if (url === "https://example.com/") return route.fulfill({ body: "Example" });
+      // Website logo lookups are exercised in logos.cjs. Here they stay offline,
+      // so the starter cards keep their built-in illustrations.
+      if (route.request().resourceType() === "image") return route.abort();
       errors.push(url);
       return route.abort();
     });

@@ -21,7 +21,8 @@ Put your watchlists, development tools and favourite sites on one shelf. Open a 
 - **Find a site.** Filter by category or search names, categories and descriptions.
 - **Pin favourites.** Keep the first five above the grid and see the rest under Favourites.
 - **Arrange the shelf.** Drag cards, move them with arrow keys or sort by name, category or favourite status.
-- **Customise a card.** Pick an accent colour, upload an icon or add wide artwork.
+- **See real logos.** Each card loads its website’s own high-resolution icon, keeps it cached for offline use and falls back to a built-in illustration.
+- **Customise a card.** Pick an accent colour, choose or upload a logo or add wide artwork.
 - **Take a backup.** Export your cards and view preferences to JSON and merge them in another browser.
 
 ## Getting started

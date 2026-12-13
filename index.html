@@ -59,13 +59,30 @@
         <label><span>Website URL</span><input id="siteUrl" required type="url" placeholder="https://example.com"></label>
         <label><span>Category</span><input id="siteCategory" required list="categoryOptions" placeholder="Productivity"><datalist id="categoryOptions"></datalist></label>
         <label><span>Background colour</span><input id="siteColor" type="color" value="#173653"></label>
-        <label class="form-wide"><span>Icon URL</span><input id="siteImage" type="url" placeholder="https://example.com/icon.png"></label>
-        <label><span>Upload icon</span><input id="siteImageFile" type="file" accept="image/*"></label>
+        <fieldset class="logo-picker form-wide">
+          <legend>Logo</legend>
+          <div class="logo-picker-main">
+            <div class="logo-preview" id="logoPreview" aria-hidden="true"><span class="logo-fallback"></span></div>
+            <div class="logo-picker-options">
+              <div class="logo-modes">
+                <label><input type="radio" name="logoMode" value="auto" checked><span>Website logo</span></label>
+                <label><input type="radio" name="logoMode" value="custom"><span>Custom</span></label>
+                <label><input type="radio" name="logoMode" value="generic"><span>Generic icon</span></label>
+              </div>
+              <p class="logo-status" id="logoStatus" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="logo-custom">
+            <label><span>Logo URL</span><input id="siteImage" type="url" placeholder="https://example.com/logo.png"></label>
+            <label><span>Upload logo</span><input id="siteImageFile" type="file" accept="image/*"></label>
+          </div>
+          <div class="logo-find"><button class="secondary-button" id="findLogosButton" type="button">Find logos on this website</button><label><input type="checkbox" id="lookupIcon"> Also ask Google (shares the site origin)</label></div>
+          <div class="logo-candidates" id="logoCandidates" role="group" aria-label="Logos found on this website"></div>
+        </fieldset>
         <label class="form-wide"><span>Wide artwork URL</span><input id="siteArtwork" type="url" placeholder="Optional Steam-style banner image"></label>
         <label><span>Upload artwork</span><input id="siteArtworkFile" type="file" accept="image/*"></label>
       </div>
-      <label class="form-note"><input type="checkbox" id="lookupIcon"> Look up a missing icon with Google (shares the site origin)</label>
-      <p class="form-note">Small uploads work best. Remote images load from their providers.</p>
+      <p class="form-note">Website logos load from the website itself, without a referrer, and stay cached in this browser. Small uploads work best. Other remote images load from their providers.</p>
       <div class="dialog-actions"><button class="secondary-button" id="cancelSiteButton" type="button">Cancel</button><button class="save-site-button" type="submit">Save website</button></div>
     </form>
   </dialog>
@@ -76,6 +93,10 @@
       <p class="tools-intro">Back up your WebDeck library or bring it to another browser. Backups include URLs, images and opening times. Keep them private.</p>
       <div class="backup-summary"><span aria-hidden="true">▦</span><div><strong id="backupCount">17 websites ready</strong><small>Websites, favourites, categories and view preferences</small></div></div>
       <div class="tools-actions"><button class="export-button" id="exportLibraryButton" type="button"><span aria-hidden="true">↓</span><span><strong>Export backup</strong><small>Download a WebDeck JSON file</small></span></button><label class="import-button" for="importLibraryInput"><span aria-hidden="true">↑</span><span><strong>Import & merge</strong><small>Add or update a saved backup</small></span><input id="importLibraryInput" type="file" accept="application/json,.json"></label></div>
+      <div class="logo-settings">
+        <label class="logo-toggle"><input type="checkbox" id="websiteLogosToggle" checked><span><strong>Website logos</strong><small>Load each card’s logo from its own website. Turn off to use only the built-in icons.</small></span></label>
+        <button class="secondary-button" id="refreshLogosButton" type="button">Refresh logos</button>
+      </div>
       <p class="tools-note">Only import trusted files. Matching IDs or URLs update existing cards. Remote images may load immediately.</p>
     </div>
   </dialog>

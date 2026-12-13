@@ -10,10 +10,24 @@ Choose **Library order** to rearrange cards. Drag the dotted handle before or af
 | Esc | Leave search or dismiss an open dialog, menu or sidebar |
 | 1–9 | Open the numbered visible result when outside an input or dialog |
 
-Use **Add website** with a full HTTP or HTTPS URL. Type a new category or select one. All and Favourites are reserved. An initial appears when no icon is available. Use a small image file (up to 5 MiB before encoding) for a local copy. The optional Google lookup shares the website origin. Remote artwork contacts its provider when displayed.
+Use **Add website** with a full HTTP or HTTPS URL. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
+
+## Logos
+
+Cards show each website’s own logo. WebDeck asks the website for its standard icons, preferring a large app icon over a small favicon, and keeps the result in this browser. Starter cards also know where their services publish high-resolution icons. Requests go only to the website (or the icon host it uses) and carry no referrer.
+
+The **Logo** section of the editor offers three choices:
+
+- **Website logo** looks the logo up automatically. This is the default.
+- **Custom** uses an image you upload (up to 5 MiB before encoding) or a logo URL. **Find logos on this website** lists the icons the site offers with their sizes. Select one to use it. Tick **Also ask Google** to include Google’s favicon service, which shares the website origin with Google.
+- **Generic icon** shows the built-in illustration, or an initial for your own cards.
+
+If a logo is missing, fails to load or the website is unreachable, the card shows the built-in illustration or an initial instead. A logo that stops loading is looked up again. Logos you have already seen stay available offline.
+
+Open **Library tools** to turn **Website logos** off, which stops all automatic lookups, or choose **Refresh logos** to look every logo up again. Icons you chose before this feature keep working unchanged.
 
 Right-click a card or use **•••** for launch, favourite, edit, move and delete actions. Deleting the last card leaves the library empty.
 
 ## Backups
 
-Open **Library tools → Export backup** and store the JSON privately. **Import & merge** accepts a WebDeck export or an array of cards. Exact ID matches take priority, followed by normalised URL matches. Other cards stay in place. A backup with preferences also restores the sort and density. Export first if you might need to undo changes. Imports are limited to 16 MiB and browser storage quotas still apply.
+Open **Library tools → Export backup** and store the JSON privately. **Import & merge** accepts a WebDeck export or an array of cards. Exact ID matches take priority, followed by normalised URL matches. Other cards stay in place. A backup with preferences also restores the sort, density and website logo setting. Logo choices travel with each card. Export first if you might need to undo changes. Imports are limited to 16 MiB and browser storage quotas still apply.

@@ -2,7 +2,7 @@
 
 ## Artwork
 
-The 17 starter illustrations in icons/ are original WebDeck drawings of everyday objects and activities. They replace uploaded logos whose redistribution terms could not be established. No third-party service logos are bundled or redistributed. When website logos are on, the browser loads each logo from the service that publishes it, as it would load a favicon, and caches it locally. Those logos remain the property and trademarks of their owners and are shown only to identify the linked website. The service names and destinations identify independent websites. WebDeck is unaffiliated with Valve and the listed services.
+The 17 starter illustrations in icons/ are original WebDeck drawings of everyday objects and activities. They replace uploaded logos whose redistribution terms could not be established. No third-party service logos are bundled or redistributed. When website logos are on, the browser loads each logo from the service that publishes it, as it would load a favicon, and caches it locally. Those logos remain the property and trademarks of their owners and are shown only to identify the linked website. The README screenshot in docs/images shows these logos as they appear in the app, for the same purpose. The service names and destinations identify independent websites. WebDeck is unaffiliated with Valve and the listed services.
 
 WebDeck branding is used with permission from the project owner. The MIT licence applies to original WebDeck material held by Arthur Fortes. It grants no trademark rights. Images you add or request from outside providers remain subject to their own terms.
 

@@ -182,6 +182,50 @@ async function check(engine, base) {
     await click("[data-category=Testing]");
     assert.equal(await first.locator("h3").textContent(), "Example edited");
     assert.match((await read()).at(-1).artwork, /^data:image\/png/);
+    await click("#addSiteButton");
+    await p.fill("#siteName", "Large upload");
+    await p.fill("#siteUrl", "https://large.example.com");
+    await p.fill("#siteCategory", "Testing");
+    const bigPng = await p.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1600;
+      canvas.height = 1000;
+      const ctx = canvas.getContext("2d");
+      const img = ctx.createImageData(canvas.width, canvas.height);
+      const data = img.data;
+      let seed = 123456789;
+      for (let i = 0; i < data.length; i += 4) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        data[i] = seed & 255;
+        data[i + 1] = (seed >>> 8) & 255;
+        data[i + 2] = (seed >>> 16) & 255;
+        data[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 8192) {
+        bin += String.fromCharCode(...buf.subarray(i, i + 8192));
+      }
+      return { base64: btoa(bin), size: blob.size };
+    });
+    assert.ok(bigPng.size > 3.7 * 1024 * 1024, `expected > 3.7 MiB PNG, got ${bigPng.size}`);
+    await p.setInputFiles("#siteArtworkFile", {
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(bigPng.base64, "base64"),
+    });
+    await click(".save-site-button");
+    await p.waitForSelector("#siteDialog", { state: "hidden" });
+    const savedLarge = (await read()).find((s) => s.name === "Large upload");
+    assert.ok(savedLarge && savedLarge.artwork.length < 1_000_000);
+    await click("[data-category=Testing]");
+    p.once("dialog", (d) => d.accept());
+    await p.locator(".website-card", { hasText: "Large upload" }).hover();
+    await p.locator(".website-card", { hasText: "Large upload" }).locator(".card-menu-button").click();
+    await p.locator("#cardMenu [data-action=delete]").click();
+    await click("[data-category=Testing]");
     for (const launch of [
       () => first.locator("a").click(),
       () => p.keyboard.press("1"),

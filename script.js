@@ -309,12 +309,23 @@ function cleanLogo(value) {
   return value === "none" ? "none" : cleanImage(value);
 }
 
+function isReservedCategory(category) {
+  const lower = category.toLowerCase();
+  return lower === "all" || lower === "favourites";
+}
+
+function resolveCategoryName(category) {
+  const lower = category.toLowerCase();
+  const existing = websites.find((site) => site.category.toLowerCase() === lower);
+  return existing ? existing.category : category;
+}
+
 function cleanSite(site) {
   const logo = cleanLogo(site?.logo);
   const name = String(site?.name || "").trim(),
     category = String(site?.category ?? "Other").trim();
   if (!name || !category) throw new Error("Each website needs a name and category.");
-  if (["All", "Favourites"].includes(category))
+  if (isReservedCategory(category))
     throw new Error("Choose a category other than All or Favourites.");
   return {
     id: String(site.id || crypto.randomUUID()),
@@ -1174,7 +1185,7 @@ form.addEventListener("submit", async (event) => {
       id: existing.id || `site-${Date.now()}`,
       name: $("#siteName").value.trim(),
       url,
-      category: $("#siteCategory").value.trim(),
+      category: resolveCategoryName($("#siteCategory").value.trim()),
       image: genericIcon(existing),
       logo,
       logoKind,
@@ -1292,14 +1303,14 @@ cardMenu.addEventListener("click", (event) => {
   if (action === "favorite") toggleFavorite(site.id);
   if (action === "edit") openEditor(site);
   if (action === "move") {
-    const category = prompt(`Move ${site.name} to which category?`, site.category)?.trim();
-    if (["All", "Favourites"].includes(category)) return showToast("Choose another category name.");
-    if (category) {
-      site.category = category;
-      if (!saveLibrary()) return;
-      renderAll();
-      showToast(`${site.name} moved to ${category}`);
-    }
+    const typed = prompt(`Move ${site.name} to which category?`, site.category)?.trim();
+    if (!typed) return;
+    if (isReservedCategory(typed)) return showToast("Choose another category name.");
+    const category = resolveCategoryName(typed);
+    site.category = category;
+    if (!saveLibrary()) return;
+    renderAll();
+    showToast(`${site.name} moved to ${category}`);
   }
   if (action === "delete" && confirm(`Delete ${site.name} from WebDeck?`)) {
     websites = websites.filter((item) => item.id !== site.id);

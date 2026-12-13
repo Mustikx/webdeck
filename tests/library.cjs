@@ -84,9 +84,9 @@ async function check(engine, base) {
     await p.evaluate(() => document.fonts.ready);
     await p.waitForTimeout(550);
     if (process.env.SCREENSHOTS && engine === chromium) {
-      await p.screenshot({ path: "docs/images/library.png" });
+      await p.screenshot({ path: "docs/images/webdeck-library.png" });
       await click("#libraryToolsButton");
-      await p.locator("#toolsDialog").screenshot({ path: "docs/images/backup.png" });
+      await p.locator("#toolsDialog").screenshot({ path: "docs/images/webdeck-library-tools.png" });
       await p.keyboard.press("Escape");
     }
     const star = (id) => click(`#websiteGrid [data-site-id="${id}"] .card-star`);

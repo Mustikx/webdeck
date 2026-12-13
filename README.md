@@ -12,7 +12,7 @@
   <a href="https://github.com/arthur-devv/webdeck/issues/new">Report an issue</a>
 </p>
 
-![WebDeck with pinned favourites above the full website library](docs/images/library.png)
+![WebDeck with pinned favourites above the full website library](docs/images/webdeck-library.png)
 
 Put your watchlists, development tools and favourite sites on one shelf. Open a card in a new tab, then come back to the same collection in this browser. No account or installation is required. Bookmark the site to return to your library.
 
@@ -35,7 +35,7 @@ Put your watchlists, development tools and favourite sites on one shelf. Open a 
 <details>
 <summary>See Library tools</summary>
 
-![Export and merge controls in Library tools](docs/images/backup.png)
+![Export and merge controls in Library tools](docs/images/webdeck-library-tools.png)
 
 </details>
 

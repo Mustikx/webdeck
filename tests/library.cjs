@@ -166,6 +166,17 @@ async function check(engine, base) {
     assert.equal((await read())[0].id, "chatgpt");
     console.log("starter library, manifest, search, sorting, density and reordering passed");
     await click("#addSiteButton");
+    await p.fill("#siteName", "Keep me");
+    const nameBox = await p.locator("#siteName").boundingBox();
+    await p.mouse.move(nameBox.x + 12, nameBox.y + nameBox.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(4, nameBox.y + nameBox.height / 2);
+    await p.mouse.up();
+    assert.equal(await p.isVisible("#siteDialog"), true);
+    assert.equal(await p.inputValue("#siteName"), "Keep me");
+    await p.mouse.click(4, 4);
+    assert.equal(await p.isVisible("#siteDialog"), false);
+    await click("#addSiteButton");
     await p.fill("#siteName", "Example");
     await p.fill("#siteUrl", "https://example.com");
     await p.fill("#siteCategory", "Testing");

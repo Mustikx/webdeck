@@ -1,25 +1,37 @@
-# WebDeck v0.1.0 · Public beta
+# WebDeck v0.2.0 · Website logos
 
 [Open WebDeck in your browser](https://arthur-devv.github.io/webdeck/) · [Read the guide](https://github.com/arthur-devv/webdeck/blob/main/docs/GUIDE.md)
 
-Explore 17 starter sites or build your own library. Pin favourites, search by category, arrange cards with a mouse or keyboard and carry a backup between browsers.
+Cards now show each website’s real logo. WebDeck looks for the site’s own high-resolution app icon, falls back to its favicon and keeps the built-in illustration when no logo is available.
 
-Your library is stored in this browser. No installation or account is required.
+## What’s new
+
+- **Real logos.** Each card loads its logo from the website itself, without a referrer. No logos are bundled and no third-party service is required.
+- **Choose a logo.** The editor’s new Logo section offers the automatic website logo, a custom upload or URL, a list of the icons a site provides, or the built-in icon.
+- **Graceful fallbacks.** Missing, broken and unreachable logos fall back to the illustration or an initial. A logo that stops loading is looked up again.
+- **Offline.** Lookups are cached in the browser, and a service worker keeps the app and the logos you have seen available offline.
+- **Your choice.** Library tools can turn website logos off or refresh them.
+
+Existing libraries, custom icons, settings and backups carry over unchanged.
+
+## Privacy
+
+With website logos on (the default), each card contacts its own website, or the icon host that service uses, to fetch its logo. Turn **Website logos** off in Library tools to keep the deck fully local. The optional Google lookup in Find logos shares the site origin with Google.
 
 ## Browser coverage
 
-The full library suite passed in Chromium on Windows Server 2025, WebKit on macOS 26 and Chromium, Firefox and WebKit on Linux. Safari 27.2 on macOS passed a smoke test covering the starter library, search, saving a favourite and opening Library tools.
+The full library and logo suites passed in Chromium and Firefox on Linux.
 
 ## Optional self-hosting
 
-Download **webdeck-0.1.0.zip** or **webdeck-0.1.0.tar.gz** and compare its SHA-256 digest with **SHA256SUMS**. Both contain the same static website source. Extract the whole folder and follow INSTALL.md. Run `python3 -m http.server 8000 --bind 127.0.0.1` there and open http://127.0.0.1:8000/.
+Download **webdeck-0.2.0.zip** or **webdeck-0.2.0.tar.gz** and compare its SHA-256 digest with **SHA256SUMS**. Both contain the same static website source. Extract the whole folder and follow INSTALL.md. Run `python3 -m http.server 8000 --bind 127.0.0.1` there and open http://127.0.0.1:8000/.
 
-For upgrades, export a backup first and keep the same browser profile, hostname and port. Use Library tools to merge a trusted backup. Existing unmatched cards remain.
+For upgrades, export a backup first and keep the same browser profile, hostname and port.
 
 ## Beta limits
 
 - Desktop browsers are the primary target. Physical mobile devices remain unverified.
 - Local browser storage has a quota. Backups are unencrypted. There is no account, cloud sync or automatic update service.
-- Uploaded images use local storage. Remote artwork and optional Google favicon lookup contact external providers.
+- Some sites only publish small favicons at standard locations. Use **Custom** in the editor to choose a sharper logo.
 
 [Report a security issue privately](https://github.com/arthur-devv/arthur-devv/security/advisories/new)

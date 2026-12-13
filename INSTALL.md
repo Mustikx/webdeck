@@ -10,9 +10,9 @@ Get the archive and SHA256SUMS from the same GitHub release. In that download di
 
 | Platform | Command for the ZIP |
 | --- | --- |
-| Linux | `sha256sum webdeck-0.1.0.zip` |
-| macOS | `shasum -a 256 webdeck-0.1.0.zip` |
-| Windows PowerShell | `Get-FileHash .\webdeck-0.1.0.zip -Algorithm SHA256` |
+| Linux | `sha256sum webdeck-0.2.0.zip` |
+| macOS | `shasum -a 256 webdeck-0.2.0.zip` |
+| Windows PowerShell | `Get-FileHash .\webdeck-0.2.0.zip -Algorithm SHA256` |
 
 For tar.gz, substitute its filename. Checksums detect damaged downloads. The archives are unsigned.
 

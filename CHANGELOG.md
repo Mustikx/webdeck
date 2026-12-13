@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 · Website logos
 
 - Cards show each website’s own logo, preferring high-resolution app icons over small favicons. Logos load from the website without a referrer and nothing is bundled.
 - Added a Logo section to the editor: automatic website logo, a custom upload or URL, a list of the logos a site offers, or the built-in icon.

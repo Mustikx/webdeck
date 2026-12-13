@@ -43,7 +43,7 @@ Put your watchlists, development tools and favourite sites on one shelf. Open a 
 
 Serve the extracted website on a static HTTPS host or [run it locally](INSTALL.md#run). Your browser keeps a separate library for each origin. Export a backup before switching hosts and import it at the new address.
 
-**v0.1.0 beta** · [Website source ZIP](https://github.com/arthur-devv/webdeck/releases/download/v0.1.0/webdeck-0.1.0.zip) · [TAR.GZ](https://github.com/arthur-devv/webdeck/releases/download/v0.1.0/webdeck-0.1.0.tar.gz) · [SHA-256 checksums](https://github.com/arthur-devv/webdeck/releases/download/v0.1.0/SHA256SUMS)
+**v0.2.0 beta** · [Website source ZIP](https://github.com/arthur-devv/webdeck/releases/download/v0.2.0/webdeck-0.2.0.zip) · [TAR.GZ](https://github.com/arthur-devv/webdeck/releases/download/v0.2.0/webdeck-0.2.0.tar.gz) · [SHA-256 checksums](https://github.com/arthur-devv/webdeck/releases/download/v0.2.0/SHA256SUMS)
 
 ## Documentation
 

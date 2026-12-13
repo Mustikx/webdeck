@@ -23,12 +23,12 @@ jobs:
         shell: bash
         run: |
           python3 scripts/package.py
-          python3 -m zipfile -e dist/webdeck-0.1.0.zip dist/installed
+          python3 -m zipfile -e dist/webdeck-0.2.0.zip dist/installed
       - name: Safari smoke test
         if: runner.os == 'macOS'
         run: |
           sudo safaridriver --enable
-          python3 tests/safari.py dist/installed/webdeck-0.1.0
+          python3 tests/safari.py dist/installed/webdeck-0.2.0
       - name: Install browser
         if: always() && !cancelled()
         run: npx playwright install ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
@@ -36,5 +36,5 @@ jobs:
         if: always() && !cancelled()
         env:
           ENGINE: ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
-          WEBDECK_ROOT: dist/installed/webdeck-0.1.0
+          WEBDECK_ROOT: dist/installed/webdeck-0.2.0
         run: npm test

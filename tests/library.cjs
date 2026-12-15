@@ -272,7 +272,7 @@ async function check(engine, base) {
     await p.fill("#siteCategory", "Testing");
     const bigPng = await p.evaluate(async () => {
       const canvas = document.createElement("canvas");
-      canvas.width = 1600;
+      canvas.width = 1350;
       canvas.height = 1000;
       const ctx = canvas.getContext("2d");
       const img = ctx.createImageData(canvas.width, canvas.height);
@@ -304,6 +304,41 @@ async function check(engine, base) {
     await p.waitForSelector("#siteDialog", { state: "hidden" });
     const savedLarge = (await read()).find((s) => s.name === "Large upload");
     assert.ok(savedLarge && savedLarge.artwork.length < 1_000_000);
+    // A see-through logo stays see-through, even where a JPEG would be smaller.
+    const alpha = await p.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 700;
+      const ctx = canvas.getContext("2d");
+      const noise = ctx.createImageData(700, 700);
+      let seed = 987654321;
+      for (let i = 0; i < noise.data.length; i += 4) {
+        const inside = Math.hypot(((i / 4) % 700) - 350, Math.floor(i / 2800) - 350) < 300;
+        for (let c = 0; c < 3; c++) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          noise.data[i + c] = seed >>> 24;
+        }
+        noise.data[i + 3] = inside ? 255 : 0;
+      }
+      ctx.putImageData(noise, 0, 0);
+      // A browser without WebP encoding falls back to PNG.
+      const original = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function (type, quality) {
+        return original.call(this, type === "image/webp" ? "image/png" : type, quality);
+      };
+      try {
+        const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+        const stored = await readImage(new File([blob], "logo.png", { type: "image/png" }), { maxDimension: 256 });
+        const image = new Image();
+        image.src = stored;
+        await image.decode();
+        ctx.clearRect(0, 0, 700, 700);
+        ctx.drawImage(image, 0, 0);
+        return { size: image.naturalWidth, corner: ctx.getImageData(1, 1, 1, 1).data[3] };
+      } finally {
+        HTMLCanvasElement.prototype.toDataURL = original;
+      }
+    });
+    assert.deepEqual(alpha, { size: 256, corner: 0 });
     await click("[data-category=Testing]");
     p.once("dialog", (d) => d.accept());
     await p.locator(".website-card", { hasText: "Large upload" }).hover();

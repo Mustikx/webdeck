@@ -20,7 +20,7 @@ Cards show each website’s own logo. WebDeck asks the website for its standard 
 The **Logo** section of the editor offers three choices:
 
 - **Website logo** looks the logo up automatically. This is the default.
-- **Custom** uses an image you upload (up to 5 MiB before encoding) or a logo URL. **Find logos on this website** lists the icons the site offers with their sizes. Select one to use it. Tick **Also ask Google** to include Google’s favicon service, which shares the website origin with Google.
+- **Custom** uses an image you upload (up to 5 MiB) or a logo URL. Large PNG, JPEG and WebP uploads are scaled down before they are saved. **Find logos on this website** lists the icons the site offers with their sizes. Select one to use it. Tick **Also ask Google** to include Google’s favicon service, which shares the website origin with Google.
 - **Generic icon** shows the built-in illustration, or an initial for your own cards.
 
 If a logo is missing, fails to load or the website is unreachable, the card shows the built-in illustration or an initial instead. A logo that stops loading is looked up again. Logos you have already seen stay available offline.

@@ -1177,10 +1177,13 @@ async function readImage(file, { maxDimension = 960, quality = 0.82 } = {}) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return raw;
     ctx.drawImage(img, 0, 0, width, height);
-    const preferJpeg = /^image\/jpeg$/i.test(file.type);
-    const candidates = preferJpeg
-      ? [canvas.toDataURL("image/jpeg", quality)]
-      : [canvas.toDataURL("image/webp", quality), canvas.toDataURL("image/jpeg", quality)];
+    // JPEG has no alpha channel, so only use it when nothing is see-through.
+    // Browsers that cannot encode WebP return a PNG here, which keeps alpha.
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    let opaque = true;
+    for (let i = 3; opaque && i < pixels.length; i += 4) opaque = pixels[i] === 255;
+    const candidates = /^image\/jpeg$/i.test(file.type) ? [] : [canvas.toDataURL("image/webp", quality)];
+    if (opaque) candidates.push(canvas.toDataURL("image/jpeg", quality));
     let best = raw;
     for (const candidate of candidates) {
       if (candidate.startsWith("data:image/") && candidate.length < best.length) best = candidate;

@@ -1,6 +1,6 @@
 # Using WebDeck
 
-Select a category in the sidebar, or open the menu on a narrow screen. Search filters the current category. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser.
+Select a category in the sidebar, or open the menu on a narrow screen. Search matches names, categories, descriptions and domains within the current category. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser, and exported preferences keep your sort choice. Choose **Recently opened** to put the last site you opened first; sites you have never opened follow in alphabetical order. Opening a site updates its position in this sort.
 
 Choose **Library order** to rearrange cards. Drag the dotted handle before or after a neighbour, or focus it with Tab and press an arrow key to swap with the previous or next visible card. The pinned row follows library order.
 
@@ -9,6 +9,7 @@ Choose **Library order** to rearrange cards. Drag the dotted handle before or af
 | / | Focus search |
 | Esc | Leave search or dismiss an open dialog, menu or sidebar |
 | 1–9 | Open the numbered visible result when outside an input or dialog |
+| ↑ ↓ Home End | Move between the items of an open card ••• menu. Esc or Tab closes it and returns to the ••• button |
 
 Use **Add website** with a full HTTP or HTTPS URL. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
 

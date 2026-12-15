@@ -276,7 +276,7 @@ const nav = $("#categoryNav"),
   toast = $("#toast"),
   sortSelect = $("#sortSelect"),
   densityToggle = $("#densityToggle");
-const sortModes = ["library", "name", "category", "favorites"];
+const sortModes = ["library", "name", "category", "favorites", "recent"];
 let storageLocked = false;
 let storedSnapshot = null;
 let websites = loadLibrary();
@@ -288,7 +288,9 @@ let compactView = !!savedPreferences.compactView;
 let websiteLogos = savedPreferences.websiteLogos !== false;
 let visibleSites = [];
 let editingSite = null;
-let currentMenuSiteId = null;
+let currentMenuSiteId = null,
+  menuFromButton = false,
+  menuOpener = null;
 let toastTimer;
 let draggedSiteId = null;
 
@@ -314,10 +316,12 @@ function isReservedCategory(category) {
   return lower === "all" || lower === "favourites";
 }
 
+// Reuse an existing category that differs only by letter case. An exact match
+// wins, for older libraries that already hold both spellings.
 function resolveCategoryName(category) {
   const lower = category.toLowerCase();
-  const existing = websites.find((site) => site.category.toLowerCase() === lower);
-  return existing ? existing.category : category;
+  const names = websites.map((site) => site.category);
+  return names.includes(category) ? category : names.find((name) => name.toLowerCase() === lower) || category;
 }
 
 function cleanSite(site) {
@@ -325,7 +329,9 @@ function cleanSite(site) {
   const name = String(site?.name || "").trim(),
     category = String(site?.category ?? "Other").trim();
   if (!name || !category) throw new Error("Each website needs a name and category.");
-  if (isReservedCategory(category))
+  // Saved libraries and backups may already use other spellings such as "all",
+  // so only the exact names are refused here. Typed names are checked separately.
+  if (["All", "Favourites"].includes(category))
     throw new Error("Choose a category other than All or Favourites.");
   return {
     id: String(site.id || crypto.randomUUID()),
@@ -779,7 +785,7 @@ function renderCard(site, index = 0, showShortcut = false) {
     : "";
   return `<article class="website-card ${canMove ? "is-movable" : ""}" data-site-id="${escapeHtml(site.id)}" style="--card-accent:${safeColor(site.color)};--card-secondary:${safeColor(site.secondary || site.color)};--card-tertiary:${safeColor(site.tertiary || site.secondary || site.color)};--custom-bg:${safeColor(site.color)};animation-delay:${Math.min(index * 35, 210)}ms">
     <span class="card-accent-bar" aria-hidden="true"></span>
-    <div class="card-controls">${moveButton}<button class="card-star ${site.favorite ? "active" : ""}" type="button" aria-label="${site.favorite ? "Remove" : "Add"} ${escapeHtml(site.name)} ${site.favorite ? "from" : "to"} favourites">${site.favorite ? "★" : "☆"}</button><button class="card-menu-button" type="button" aria-label="More options for ${escapeHtml(site.name)}">•••</button></div>
+    <div class="card-controls">${moveButton}<button class="card-star ${site.favorite ? "active" : ""}" type="button" aria-label="${site.favorite ? "Remove" : "Add"} ${escapeHtml(site.name)} ${site.favorite ? "from" : "to"} favourites">${site.favorite ? "★" : "☆"}</button><button class="card-menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More options for ${escapeHtml(site.name)}">•••</button></div>
     <div class="card-art ${logo ? "" : "logo-missing"}">${artwork}<div class="artwork-shade"></div>${shortcut}${logo}<span class="logo-fallback" aria-hidden="true">${escapeHtml(site.name.charAt(0))}</span></div>
     <div class="card-content"><div class="card-meta"><h3>${escapeHtml(site.name)}</h3><span class="card-open-label" aria-hidden="true">OPEN ↗</span></div><div class="card-secondary"><p class="card-category">${escapeHtml(site.category)}</p><span class="card-domain">${escapeHtml(siteDomain(site.url))}</span></div><p class="card-description">${escapeHtml(site.description || `Open ${site.name} from WebDeck.`)}</p></div>
     <a class="card-open-link" href="${escapeHtml(site.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(site.name)} in a new tab" title="Open ${escapeHtml(site.name)}"></a>
@@ -836,7 +842,7 @@ function renderLibrary() {
       activeCategory === "All" ||
       (activeCategory === "Favourites" ? site.favorite : site.category === activeCategory);
     return (
-      categoryMatch && `${site.name} ${site.category} ${site.description || ""}`.toLowerCase().includes(query)
+      categoryMatch && `${site.name} ${site.category} ${site.description || ""} ${siteDomain(site.url)}`.toLowerCase().includes(query)
     );
   });
   if (sortMode === "name") visibleSites.sort((a, b) => a.name.localeCompare(b.name));
@@ -844,6 +850,8 @@ function renderLibrary() {
     visibleSites.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   if (sortMode === "favorites")
     visibleSites.sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name));
+  if (sortMode === "recent")
+    visibleSites.sort((a, b) => (Number(b.openedAt) || 0) - (Number(a.openedAt) || 0) || a.name.localeCompare(b.name));
   grids.all.innerHTML = visibleSites.map((site, index) => renderCard(site, index, true)).join("");
   hydrateCards(grids.all);
   grids.all.hidden = !visibleSites.length;
@@ -904,6 +912,9 @@ function markSiteOpened(id, card = null) {
     setTimeout(() => card.classList.remove("is-launching"), 450);
   }
   showToast(`Opening ${site.name}`);
+  setTimeout(() => {
+    if (sortMode === "recent") renderLibrary();
+  }, 0);
 }
 function openSite(site) {
   if (!site) return;
@@ -960,10 +971,18 @@ function toggleFavorite(id) {
   showToast(site.favorite ? `${site.name} added to favourites` : `${site.name} removed from favourites`);
 }
 
-function openCardMenu(id, x, y) {
-  currentMenuSiteId = id;
+function cardMenuButton(id) {
+  return [...document.querySelectorAll(".website-card")]
+    .find((card) => card.dataset.siteId === id)
+    ?.querySelector(".card-menu-button");
+}
+function openCardMenu(id, x, y, opener = null) {
   const site = findSite(id);
   if (!site) return;
+  closeCardMenu();
+  currentMenuSiteId = id;
+  menuFromButton = !!opener;
+  menuOpener = opener;
   cardMenu.querySelector('[data-action="favorite"]').firstChild.textContent = site.favorite
     ? "Remove favourite "
     : "Favourite ";
@@ -971,10 +990,19 @@ function openCardMenu(id, x, y) {
   const clamp = (value, max) => Math.max(12, Math.min(value, max - 12));
   cardMenu.style.left = clamp(x, innerWidth - cardMenu.offsetWidth) + "px";
   cardMenu.style.top = clamp(y, innerHeight - cardMenu.offsetHeight) + "px";
+  if (opener) {
+    opener.setAttribute("aria-expanded", "true");
+    cardMenu.querySelector("button").focus();
+  }
 }
-function closeCardMenu() {
+function closeCardMenu(restoreFocus = false) {
+  const button = menuOpener?.isConnected ? menuOpener : currentMenuSiteId && cardMenuButton(currentMenuSiteId);
+  button?.setAttribute("aria-expanded", "false");
+  if (restoreFocus && menuFromButton) button?.focus();
   cardMenu.hidden = true;
   currentMenuSiteId = null;
+  menuFromButton = false;
+  menuOpener = null;
 }
 
 function showToast(message) {
@@ -1163,6 +1191,8 @@ form.addEventListener("submit", async (event) => {
     ]);
     if (!dialog.open) return;
     const existing = editingSite || {};
+    const typedCategory = $("#siteCategory").value.trim();
+    if (isReservedCategory(typedCategory)) throw new Error("Choose a category other than All or Favourites.");
     const chosenColor = $("#siteColor").value;
     const mode = uploadedIcon ? "custom" : currentLogoMode(),
       existingMode = logoMode(existing),
@@ -1185,7 +1215,7 @@ form.addEventListener("submit", async (event) => {
       id: existing.id || `site-${Date.now()}`,
       name: $("#siteName").value.trim(),
       url,
-      category: resolveCategoryName($("#siteCategory").value.trim()),
+      category: resolveCategoryName(typedCategory),
       image: genericIcon(existing),
       logo,
       logoKind,
@@ -1197,7 +1227,11 @@ form.addEventListener("submit", async (event) => {
       color: chosenColor,
       secondary: existing.secondary || chosenColor,
       tertiary: existing.tertiary || chosenColor,
-      description: existing.description || `Open ${$("#siteName").value.trim()} from your WebDeck library.`,
+      description:
+        !existing.description ||
+        existing.description === `Open ${existing.name} from your WebDeck library.`
+          ? `Open ${$("#siteName").value.trim()} from your WebDeck library.`
+          : existing.description,
       favorite: existing.favorite || false,
       openedAt: existing.openedAt || 0,
     });
@@ -1234,7 +1268,7 @@ document.addEventListener("click", (event) => {
     event.stopPropagation();
     const card = menuButtonTarget.closest(".website-card"),
       rect = menuButtonTarget.getBoundingClientRect();
-    openCardMenu(card.dataset.siteId, rect.right - 180, rect.bottom + 6);
+    openCardMenu(card.dataset.siteId, rect.right - 180, rect.bottom + 6, menuButtonTarget);
     return;
   }
   if (!event.target.closest("#cardMenu")) closeCardMenu();
@@ -1298,26 +1332,57 @@ cardMenu.addEventListener("click", (event) => {
   const action = event.target.closest("button")?.dataset.action,
     site = findSite(currentMenuSiteId);
   if (!action || !site) return;
-  closeCardMenu();
+  const fromButton = menuFromButton,
+    cardIndex = [...grids.all.children].findIndex((card) => card.dataset.siteId === site.id);
+  closeCardMenu(true);
+  // Keep focus on the card's button once the grid is rebuilt.
+  const refocus = () => fromButton && (cardMenuButton(site.id) || searchInput).focus();
   if (action === "open") openSite(site);
-  if (action === "favorite") toggleFavorite(site.id);
+  if (action === "favorite") {
+    toggleFavorite(site.id);
+    refocus();
+  }
   if (action === "edit") openEditor(site);
   if (action === "move") {
     const typed = prompt(`Move ${site.name} to which category?`, site.category)?.trim();
-    if (!typed) return;
+    if (!typed) return refocus();
     if (isReservedCategory(typed)) return showToast("Choose another category name.");
     const category = resolveCategoryName(typed);
     site.category = category;
     if (!saveLibrary()) return;
     renderAll();
+    refocus();
     showToast(`${site.name} moved to ${category}`);
   }
   if (action === "delete" && confirm(`Delete ${site.name} from WebDeck?`)) {
     websites = websites.filter((item) => item.id !== site.id);
     if (!saveLibrary()) return;
     renderAll();
+    if (fromButton) {
+      const cards = [...grids.all.children];
+      (cards[Math.min(cardIndex, cards.length - 1)]?.querySelector(".card-menu-button") || searchInput).focus();
+    }
     showToast(`${site.name} deleted`);
   }
+});
+cardMenu.addEventListener("keydown", (event) => {
+  const items = [...cardMenu.querySelectorAll("button")],
+    index = items.indexOf(document.activeElement);
+  // Tab closes the menu and lets the browser move on from the ••• button.
+  if (event.key === "Escape" || event.key === "Tab") {
+    if (event.key === "Escape") event.preventDefault();
+    closeCardMenu(true);
+    return;
+  }
+  const next = {
+    ArrowDown: (index + 1) % items.length,
+    ArrowUp: (index - 1 + items.length) % items.length,
+    Home: 0,
+    End: items.length - 1,
+  }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  items[next].focus();
 });
 
 nav.addEventListener("click", (event) => {
@@ -1451,7 +1516,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.key === "Escape") {
-    closeCardMenu();
+    closeCardMenu(true);
     closeSidebar();
     if (dialog.open) closeEditor();
     if (toolsDialog.open) closeLibraryTools();

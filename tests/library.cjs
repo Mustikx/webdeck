@@ -138,7 +138,17 @@ async function check(engine, base) {
     assert.equal(await grid.count(), 17);
     console.log("zero, one and two library counts use correct singular and plural labels");
 
+    for (const [query, name] of [["vscode", "VS Code Web"], ["  MAIL.GOOGLE  ", "Gmail"]]) {
+      await p.fill("#searchInput", query);
+      assert.equal(await grid.count(), 1);
+      assert.equal(await first.locator("h3").textContent(), name);
+    }
+    await click("#clearSearch");
     await click("[data-category=Tracking]");
+    await p.fill("#searchInput", "mail.google");
+    assert.equal(await grid.count(), 0);
+    await p.fill("#searchInput", "");
+    await p.keyboard.press("Escape");
     assert.equal(await grid.count(), 3);
     await p.keyboard.press("/");
     await p.keyboard.type("anime");
@@ -151,6 +161,71 @@ async function check(engine, base) {
     assert.equal(await first.locator(".card-category").textContent(), "Creative");
     await p.selectOption("#sortSelect", "favorites");
     assert.ok(await first.locator(".card-star.active").count());
+
+    const preferencesKey = "webdeck-view-preferences-v1";
+    const originalRecentLibrary = await p.evaluate((k) => localStorage.getItem(k), key);
+    const originalRecentPreferences = await p.evaluate((k) => localStorage.getItem(k), preferencesKey);
+    const recentFixture = [
+      { id: "opened-old", name: "Older", category: "Testing", url: "https://example.com/", openedAt: 100 },
+      { id: "opened-new", name: "Newer", category: "Testing", url: "https://example.com/", openedAt: 200 },
+      { id: "never-b", name: "Never B", category: "Testing", url: "https://example.com/", openedAt: 0 },
+      { id: "never-a", name: "Never A", category: "Testing", url: "https://example.com/", openedAt: 0 },
+    ];
+    await p.evaluate(
+      ([libraryKey, viewKey, sites]) => {
+        localStorage.setItem(libraryKey, JSON.stringify(sites));
+        localStorage.setItem(viewKey, JSON.stringify({ sortMode: "library", compactView: false, websiteLogos: false }));
+      },
+      [key, preferencesKey, recentFixture],
+    );
+    await p.reload();
+    const orderedIds = () => p.locator("#websiteGrid article").evaluateAll((cards) => cards.map((card) => card.dataset.siteId));
+    assert.equal(await p.inputValue("#sortSelect"), "library");
+    await p.selectOption("#sortSelect", "recent");
+    await p.reload();
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    assert.deepEqual(await orderedIds(), ["opened-new", "opened-old", "never-a", "never-b"]);
+    assert.equal(await p.locator("#websiteGrid .card-drag").count(), 0);
+
+    const openedTabPromise = p.context().waitForEvent("page", { timeout: 6000 });
+    await p.locator('#websiteGrid article[data-site-id="never-a"] .card-open-link').click();
+    const openedTab = await openedTabPromise;
+    await openedTab.waitForURL("https://example.com/");
+    await openedTab.close();
+    await p.waitForFunction(() => document.querySelector("#websiteGrid article")?.dataset.siteId === "never-a");
+    assert.deepEqual(await orderedIds(), ["never-a", "opened-new", "opened-old", "never-b"]);
+    assert.ok((await read()).find((site) => site.id === "never-a").openedAt > 0);
+
+    await click("#libraryToolsButton");
+    const recentDownloadPromise = p.waitForEvent("download");
+    await click("#exportLibraryButton");
+    const recentDownload = await recentDownloadPromise;
+    const recentBackup = JSON.parse(fs.readFileSync(await recentDownload.path(), "utf8"));
+    assert.equal(recentBackup.preferences.sortMode, "recent");
+    await click("#toolsClose");
+    await p.selectOption("#sortSelect", "name");
+    await click("#libraryToolsButton");
+    await p.setInputFiles("#importLibraryInput", {
+      name: "recent-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(recentBackup)),
+    });
+    await p.waitForSelector("#toolsDialog", { state: "hidden" });
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    await p.reload();
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    assert.deepEqual(await orderedIds(), ["never-a", "opened-new", "opened-old", "never-b"]);
+
+    await p.evaluate(
+      ([libraryKey, viewKey, library, preferences]) => {
+        library === null ? localStorage.removeItem(libraryKey) : localStorage.setItem(libraryKey, library);
+        preferences === null ? localStorage.removeItem(viewKey) : localStorage.setItem(viewKey, preferences);
+      },
+      [key, preferencesKey, originalRecentLibrary, originalRecentPreferences],
+    );
+    await p.reload();
+    console.log("recently opened sorting, launch reordering and preference backup round-trip passed");
+
     await click("#densityToggle");
     await p.reload();
     assert.equal(await p.inputValue("#sortSelect"), "favorites");
@@ -181,6 +256,15 @@ async function check(engine, base) {
     await click(".save-site-button");
     await click("[data-category=Testing]");
     assert.equal(await first.locator("h3").textContent(), "Example edited");
+    assert.equal(
+      (await read()).at(-1).description,
+      "Open Example edited from your WebDeck library.",
+      "renaming a card regenerates its auto-generated description with the new name"
+    );
+    assert.equal(
+      await first.locator(".card-description").textContent(),
+      "Open Example edited from your WebDeck library."
+    );
     assert.match((await read()).at(-1).artwork, /^data:image\/png/);
     for (const launch of [
       () => first.locator("a").click(),
@@ -227,9 +311,51 @@ async function check(engine, base) {
     await p.waitForSelector("#toolsDialog", { state: "hidden" });
     assert.equal((await read()).length, 18);
     assert.equal((await read()).at(-1).name, "URL match");
+    // The ••• menu works as a menu button from the keyboard.
+    const menuButton = first.locator(".card-menu-button"),
+      cardMenu = p.locator("#cardMenu");
+    assert.equal(await menuButton.getAttribute("aria-haspopup"), "menu");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    await menuButton.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "true");
+    const focusedAction = () => p.evaluate(() => document.activeElement.dataset.action);
+    assert.equal(await focusedAction(), "open");
+    await p.keyboard.press("ArrowDown");
+    assert.equal(await focusedAction(), "favorite");
+    await p.keyboard.press("ArrowUp");
+    await p.keyboard.press("ArrowUp");
+    assert.equal(await focusedAction(), "delete");
+    await p.keyboard.press("Home");
+    assert.equal(await focusedAction(), "open");
+    await p.keyboard.press("Escape");
+    assert.ok(await cardMenu.isHidden());
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    assert.ok(await menuButton.evaluate((el) => el === document.activeElement));
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("Tab");
+    assert.ok(await cardMenu.isHidden());
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    await menuButton.focus();
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    assert.ok(await cardMenu.isHidden());
+    assert.ok(await first.locator(".card-menu-button").evaluate((el) => el === document.activeElement));
+    p.once("dialog", (d) => d.accept());
+    await first.locator(".card-menu-button").focus();
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("End");
+    await p.keyboard.press("Enter");
+    assert.equal(await grid.count(), 17, "a keyboard user can delete from the menu");
+    assert.ok(
+      await p.evaluate(() => document.activeElement.classList.contains("card-menu-button")),
+      "focus lands on a card button after a delete",
+    );
     console.log("add, upload, favourite, edit, launch, move, delete, export and import passed");
     await p.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), true);
+    // The media query reports the resize on the next frame.
+    await p.waitForFunction(() => document.getElementById("sidebar").inert);
     await click("#menuButton");
     assert.equal(await p.evaluate(() => document.getElementById("sidebar").inert), false);
     assert.equal(
@@ -250,12 +376,21 @@ async function check(engine, base) {
     await p.reload();
     assert.equal(await grid.count(), 0);
     const legacy = [
-      { id: "claude", name: "My card", url: "https://example.com/", category: "Custom", favorite: true },
+      { id: "claude", name: "My card", url: "https://example.com/", category: "Custom", favorite: true, description: "A custom description that must survive a rename" },
     ];
     await p.evaluate(([k, data]) => localStorage.setItem(k, JSON.stringify(data)), [key, legacy]);
     await p.reload();
     assert.equal(await first.locator("h3").textContent(), "My card");
     assert.deepEqual(await read(), legacy);
+    await menu("edit");
+    await p.fill("#siteName", "My renamed card");
+    await click(".save-site-button");
+    assert.equal(await first.locator("h3").textContent(), "My renamed card");
+    assert.equal(
+      (await read())[0].description,
+      "A custom description that must survive a rename",
+      "a custom (non-auto) description is preserved when the card is renamed"
+    );
     p.once("dialog", (d) => d.accept());
     await menu("delete");
     await p.reload();
